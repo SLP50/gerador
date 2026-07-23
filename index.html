@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>O Gerador · Growth Partners</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    #root { min-height: 100vh; }
+    .aviso { font-family: Calibri, system-ui, sans-serif; color: #5B4F7B; text-align: center; padding-top: 25vh; line-height: 1.6; }
+    .aviso small { color: #8A8296; }
+  </style>
+</head>
+<body>
+  <div id="root"><div class="aviso">A carregar…</div></div>
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <script type="text/jsx-fonte" id="fonte">
+
+
+
+/* ============================================================
+   O GERADOR — Motor de Confiança / Growth Partners
+   Laboratório de IA · 24 Julho
+   A matriz vira calendário. O calendário vai para a tua agenda.
+   ============================================================ */
+
+const C = {
+  creme: "#F2EDE5", cremeFundo: "#FAF7F2", roxo: "#5B4F7B", roxoEscuro: "#3E3557",
+  laranja: "#E97B47", lilas: "#B7A9CE", lilasClaro: "#E4DDEE",
+  tinta: "#2A2438", cinza: "#8A8296", linha: "#DDD5C9", branco: "#FFFFFF", verde: "#4A7C59",
+};
+const SERIF = 'Georgia, Cambria, "Times New Roman", serif';
+const SANS = '"Segoe UI", Calibri, system-ui, sans-serif';
+
+const aP = { fontFamily: SANS, fontSize: 12.5, color: C.tinta, lineHeight: 1.65, margin: "0 0 8px" };
+const aForte = { color: C.roxoEscuro };
+
+const AUDIENCIAS = {
+  1: { nome: "Mercado sem relação", curto: "Mercado", plano: "Direto de mercado", ritmo: "1 toque relevante/mês" },
+  2: { nome: "Relação nova / frágil", curto: "Nova", plano: "Ativação inicial", ritmo: "8 semanas" },
+  3: { nome: "Relação adormecida", curto: "Adormecida", plano: "Sprint de reativação", ritmo: "12 dias" },
+  4: { nome: "Relação existente / forte", curto: "Forte", plano: "Presença anual", ritmo: "~36 toques/ano" },
+  5: { nome: "Cliente anterior", curto: "Cliente", plano: "Presença anual +", ritmo: "36 + marcos" },
+  6: { nome: "Aliado / referenciador", curto: "Aliado", plano: "Presença anual VIP", ritmo: "36 + cara a cara" },
+  7: { nome: "Oportunidade ativa", curto: "Oportunidade", plano: "Oportunidade ativa", ritmo: "Imediato + follow-up" },
+};
+const CORES_AUD = { 0: "#8A8296", 1: "#9A93A8", 2: "#7C9EB2", 3: "#E97B47", 4: "#5B4F7B", 5: "#4A7C59", 6: "#B8860B", 7: "#C1443B" };
+const DIAS_SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+
+const norm = (s) => repararTexto(String(s ?? "").trim());
+function repararTexto(s) {
+  if (!s || !/[ÃÂ]/.test(s)) return s;
+  try {
+    const bytes = Uint8Array.from([...s].map((c) => c.charCodeAt(0) & 0xff));
+    const d = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+    if (!d.includes("\uFFFD") && (d.match(/[ÃÂ]/g)?.length || 0) < (s.match(/[ÃÂ]/g)?.length || 0)) return d;
+  } catch { /* */ }
+  return s;
+}
+
+/* ============================================================
+   MOTOR DE REGRAS — o calendário não é IA, é a matriz em código
+   ============================================================ */
+
+const addDias = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const iso = (d) => d.toISOString().slice(0, 10);
+function proximoDiaSemana(base, alvo) {
+  const d = new Date(base);
+  const delta = (alvo - d.getDay() + 7) % 7;
+  return addDias(d, delta);
+}
+
+function gerarCalendario(contactos, ctx, inicioStr, audsAtivas) {
+  const inicio = new Date(inicioStr + "T00:00:00");
+  const eventos = [];
+  const filtrados = contactos.filter((c) => audsAtivas.includes(Number(c.audiencia)));
+  const mesDe = (d) => Math.min(3, Math.max(1, Math.floor((d - inicio) / 86400000 / 30) + 1));
+  const push = (data, contacto, audiencia, acao, canal, tipo, mes) =>
+    eventos.push({ data: iso(data), contacto, audiencia, acao, canal, tipo, mes });
+  const porAud = (n) => filtrados.filter((c) => Number(c.audiencia) === n);
+  const lote = (arr, i) => arr.filter((_, idx) => idx % 3 === i);
+
+  // AUD 1 — 1 toque relevante/mês
+  porAud(1).forEach((c) => {
+    for (let m = 0; m < 3; m++) {
+      const d = proximoDiaSemana(addDias(inicio, m * 30 + 7), ctx.diaChamadas);
+      push(d, c.nome, 1, "Toque de zona · educação de mercado (público, sem pedido)", ctx.canalAlcance || "Canal de alcance", "individual", m + 1);
+    }
+  });
+
+  // AUD 2 — Ativação inicial, 8 semanas
+  const ativacao = [
+    ["Toque de alto valor — o que consolida a relação", "Telefone"],
+    ["Valor útil, sem pedido", "WhatsApp"], ["Conteúdo útil da tua zona", "E-mail"],
+    ["Conversa — como está a correr?", "Telefone"], ["Valor útil", "WhatsApp"],
+    ["Newsletter / conteúdo", "E-mail"], ["Toque leve", "WhatsApp"],
+    ["Fechar com próxima ação agendada", "Telefone"],
+  ];
+  porAud(2).forEach((c) => ativacao.forEach(([acao, canal], i) => {
+    const d = addDias(inicio, 3 + i * 7);
+    push(d, c.nome, 2, `Ativação · semana ${i + 1} — ${acao}`, canal, "individual", mesDe(d));
+  }));
+
+  // AUD 3 — Sprint de reativação 12 dias, lotes de 10
+  const sprint = [
+    [0, "Sprint dia 1 — chamada com motivo genuíno", "Telefone"],
+    [3, "Sprint dia 4 — mensagem pessoal", "WhatsApp"],
+    [7, "Sprint dia 8 — valor útil, sem pedido", "E-mail"],
+    [12, "Sprint dia 12 — chamada de fecho: próxima ação ou arquivar", "Telefone"],
+  ];
+  porAud(3).forEach((c, idx) => {
+    const grupo = Math.floor(idx / 10);
+    const arranque = addDias(inicio, 21 + grupo * 30);
+    sprint.forEach(([off, acao, canal]) => {
+      const d = addDias(arranque, off);
+      push(d, c.nome, 3, `${acao} (lote ${grupo + 1})`, canal, "individual", mesDe(d));
+    });
+  });
+
+  // AUD 4/5/6 — chamadas trimestrais, ⅓ por mês
+  [4, 5, 6].forEach((aud) => {
+    const arr = porAud(aud);
+    for (let m = 0; m < 3; m++) {
+      lote(arr, m).forEach((c, i) => {
+        const base = proximoDiaSemana(addDias(inicio, m * 30 + 7), ctx.diaChamadas);
+        const d = addDias(base, Math.floor(i / 8) * 7);
+        if (aud === 6) {
+          push(d, c.nome, 6, "Encontro cara a cara — café ou almoço (VIP)", "Presencial", "individual", m + 1);
+          const dr = addDias(d, 10);
+          push(dr, c.nome, 6, "Toque de reciprocidade — enviar negócio, recomendar, apoiar", "Livre", "individual", mesDe(dr));
+        } else {
+          push(d, c.nome, aud, `Chamada trimestral · lote ${m + 1} de 3`, "Telefone", "individual", m + 1);
+        }
+      });
+    }
+  });
+
+  // AUD 5 — marcos
+  porAud(5).forEach((c, idx) => {
+    const m = idx % 3;
+    const d = addDias(proximoDiaSemana(addDias(inicio, m * 30 + 14), ctx.diaChamadas), 2);
+    push(d, c.nome, 5, "Pedido de avaliação Google — no pico da satisfação", "WhatsApp / E-mail", "individual", m + 1);
+    const d2 = addDias(d, 5);
+    push(d2, c.nome, 5, "Confirmar data da escritura → agendar aniversário da casa", "Registo na base", "individual", mesDe(d2));
+  });
+
+  // AUD 7 — imediato + follow-up
+  porAud(7).forEach((c, i) => {
+    const d = addDias(inicio, 1 + (i % 3));
+    push(d, c.nome, 7, "Contacto imediato — qualificar o sinal", "Telefone", "individual", mesDe(d));
+    const d2 = addDias(d, 7);
+    push(d2, c.nome, 7, "Follow-up com próxima ação e data no sistema", "Telefone / WhatsApp", "individual", mesDe(d2));
+  });
+
+  // EVENTOS DE BASE (uma vez)
+  const temLinhas456 = audsAtivas.some((a) => [4, 5, 6].includes(a));
+  const nomesMes = { 1: "Mês 1 · Fundação", 2: "Mês 2 · Ritmo", 3: "Mês 3 · Conversão" };
+  for (let m = 0; m < 3; m++) {
+    const dEmail = new Date(inicio);
+    dEmail.setMonth(dEmail.getMonth() + m);
+    dEmail.setDate(Math.min(ctx.diaEmail || 15, 28));
+    if (dEmail >= inicio) push(dEmail, "— toda a base —", 0, `Newsletter de valor n.º ${m + 1}`, "E-mail", "base", m + 1);
+    if (temLinhas456) {
+      push(addDias(inicio, m * 30 + 3), "— linhas 4-6 —", 0, "E-mail quinzenal leve", "E-mail", "base", m + 1);
+      push(addDias(inicio, m * 30 + 17), "— linhas 4-6 —", 0, "E-mail quinzenal leve", "E-mail", "base", m + 1);
+      push(addDias(inicio, m * 30 + 10), "— conteúdo —", 0, "Gravação quinzenal (30 min) → motor 1→6", "Câmara", "base", m + 1);
+    }
+    const rev = proximoDiaSemana(addDias(inicio, m * 30), 5);
+    for (let s = 0; s < 4; s++) push(addDias(rev, s * 7), "— sistema —", 0, "Revisão Semanal · 30 min — adormecidos em sprint? conversas com próxima ação? quem clicou foi contactado?", "Bloco de agenda", "base", m + 1);
+  }
+  if (temLinhas456) {
+    push(addDias(inicio, 62), "— linhas 4-6 —", 0, 'E-mail "Quanto vale a tua casa hoje?" → resposta = chamada em 24h', "E-mail", "base", 3);
+    push(addDias(inicio, 45), "— linhas 4-6 —", 0, "Correio direto (íman, calendário ou estudo de mercado)", "Correio", "base", 2);
+  }
+  push(addDias(inicio, 88), "— sistema —", 0, "Revisão trimestral: mover pessoas entre linhas da matriz", "Bloco de agenda", "base", 3);
+
+  eventos.sort((a, b) => a.data.localeCompare(b.data));
+  return { eventos, nomesMes };
+}
+
+/* ============================================================
+   IA — mensagens (via /api/classificar em produção)
+   ============================================================ */
+
+function blocoContexto(ctx) {
+  return `CONTEXTO:
+Quem sou: ${ctx.quemSou || "consultor imobiliário"}
+Público: ${ctx.publico || "—"}
+Objetivo: ${ctx.objetivo || "—"}
+Tom: ${ctx.tom || "—"}
+Evitar: ${ctx.evitar || "—"}`;
+}
+
+async function chamarIA(prompt) {
+  const senha = sessionStorage.getItem("gerador-senha") || "";
+  const r = await fetch("/api/classificar", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt, senha }),
+  });
+  const d = await r.json();
+  if (!r.ok) {
+    if (d.erro === "SENHA_INCORRETA") throw new Error("SENHA_INCORRETA");
+    if (d.erro === "LIMITE_ATINGIDO") throw new Error("Limite diário atingido. O calendário e o Excel continuam a funcionar — só as mensagens é que param.");
+    throw new Error(d.erro || "Erro ao gerar a mensagem.");
+  }
+  return d.texto || "";
+}
+
+/* ============================================================
+   Descarregar (data-URI, robusto em sandbox)
+   ============================================================ */
+
+function descarregar(nome, conteudo, tipo) {
+  const b64 = btoa(unescape(encodeURIComponent(conteudo)));
+  return `data:${tipo};base64,${b64}`;
+}
+
+/* ============================================================
+   Componentes base
+   ============================================================ */
+
+function Etiqueta({ children }) {
+  return <div style={{ fontFamily: SANS, fontSize: 11, letterSpacing: "0.14em", textTransform: "uppercase", color: C.cinza, marginBottom: 8 }}>{children}</div>;
+}
+function Botao({ children, onClick, disabled, variante = "primario", pequeno }) {
+  const v = {
+    primario: { background: C.roxo, color: C.branco, borderColor: C.roxo },
+    laranja: { background: C.laranja, color: C.branco, borderColor: C.laranja },
+    fantasma: { background: "transparent", color: C.roxo, borderColor: C.lilas },
+  }[variante];
+  return <button onClick={onClick} disabled={disabled} style={{ ...v, borderStyle: "solid", borderWidth: 1, fontFamily: SANS, fontWeight: 600, fontSize: pequeno ? 12 : 14, padding: pequeno ? "6px 12px" : "10px 20px", borderRadius: 2, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.4 : 1 }}>{children}</button>;
+}
+function Campo({ label, valor, onChange, placeholder, linhas }) {
+  const comum = { width: "100%", fontFamily: SANS, fontSize: 14, color: C.tinta, background: C.branco, border: `1px solid ${C.linha}`, borderRadius: 2, padding: "9px 11px", outline: "none", boxSizing: "border-box" };
+  return (
+    <label style={{ display: "block", marginBottom: 14 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, color: C.roxoEscuro, marginBottom: 5 }}>{label}</div>
+      {linhas ? <textarea rows={linhas} value={valor} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} style={{ ...comum, resize: "vertical" }} />
+        : <input value={valor} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} style={comum} />}
+    </label>
+  );
+}
+function Pastilha({ aud, pequena }) {
+  const cor = CORES_AUD[aud] ?? C.cinza;
+  return <span style={{ fontFamily: SANS, fontSize: pequena ? 10 : 11, fontWeight: 700, color: cor, border: `1px solid ${cor}`, borderRadius: 2, padding: "2px 6px", whiteSpace: "nowrap" }}>{aud ? `${aud} · ${AUDIENCIAS[aud].curto}` : "Base"}</span>;
+}
+function Passo({ n, titulo, sub, feito, children, ajuda }) {
+  const [ajudaAberta, setAjudaAberta] = React.useState(false);
+  return (
+    <section style={{ background: C.branco, border: `1px solid ${feito ? C.lilas : C.linha}`, marginBottom: 18 }}>
+      <div style={{ display: "flex", gap: 12, alignItems: "baseline", padding: "14px 18px 0" }}>
+        <span style={{ fontFamily: SERIF, fontSize: 24, color: feito ? C.verde : C.laranja, lineHeight: 1 }}>{feito ? "✓" : n}</span>
+        <div style={{ flex: 1 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <h2 style={{ fontFamily: SERIF, fontSize: 18, color: C.roxoEscuro, margin: 0, fontWeight: 400 }}>{titulo}</h2>
+            {ajuda && <button onClick={() => setAjudaAberta(!ajudaAberta)} aria-label="Ajuda" style={{ width: 20, height: 20, borderRadius: "50%", border: `1px solid ${ajudaAberta ? C.roxo : C.lilas}`, background: ajudaAberta ? C.roxo : "transparent", color: ajudaAberta ? C.branco : C.roxo, fontFamily: SANS, fontSize: 12, fontWeight: 700, cursor: "pointer", lineHeight: 1, padding: 0, flexShrink: 0 }}>?</button>}
+          </div>
+          {sub && <p style={{ fontFamily: SANS, fontSize: 12.5, color: C.cinza, margin: "3px 0 0", lineHeight: 1.5 }}>{sub}</p>}
+        </div>
+      </div>
+      {ajuda && ajudaAberta && <div style={{ margin: "12px 18px 0", padding: "12px 14px", background: C.cremeFundo, borderLeft: `3px solid ${C.roxo}` }}>{ajuda}</div>}
+      <div style={{ padding: "14px 18px 18px" }}>{children}</div>
+    </section>
+  );
+}
+
+/* ============================================================
+   PASSO 1 · Contexto (mínimo — o tom das mensagens)
+   ============================================================ */
+
+function ContextoGerador({ ctx, setCtx }) {
+  return (
+    <Passo n="1" titulo="Contexto e ritmo" feito={!!ctx.quemSou}
+      sub="O calendário sai de regras — o contexto serve para as mensagens saírem no teu tom, e para fixar o teu ritmo de trabalho."
+      ajuda={<>
+        <p style={aP}>O <strong style={aForte}>calendário</strong> é montado por regras a partir da matriz das 7 audiências — não precisa da IA e é sempre igual para o mesmo input.</p>
+        <p style={aP}>O <strong style={aForte}>tom</strong> e o objetivo só entram quando gerares mensagens, para saírem a soar a ti.</p>
+        <p style={{ ...aP, marginBottom: 0 }}>O <strong style={aForte}>dia das chamadas</strong> e o <strong style={aForte}>dia do e-mail</strong> são as tuas decisões do workshop — é onde o calendário encaixa as chamadas e a newsletter.</p>
+      </>}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: "0 18px" }}>
+        <Campo label="Quem sou" valor={ctx.quemSou} onChange={(v) => setCtx({ ...ctx, quemSou: v })} placeholder="Consultora imobiliária em Óbidos" />
+        <Campo label="Quem é o meu público" valor={ctx.publico} onChange={(v) => setCtx({ ...ctx, publico: v })} placeholder="Famílias na zona oeste" />
+        <Campo label="Objetivo" valor={ctx.objetivo} onChange={(v) => setCtx({ ...ctx, objetivo: v })} placeholder="Gerar conversas, não vender já" />
+        <Campo label="Tom das mensagens" valor={ctx.tom} onChange={(v) => setCtx({ ...ctx, tom: v })} placeholder="Directo, caloroso, sem formalidades" />
+        <Campo label="O que evitar" valor={ctx.evitar} onChange={(v) => setCtx({ ...ctx, evitar: v })} placeholder="Soar a vendedor, emojis a mais" />
+      </div>
+      <div style={{ borderTop: `1px dashed ${C.linha}`, paddingTop: 14, marginTop: 4 }}>
+        <Etiqueta>O teu ritmo — decisões do workshop</Etiqueta>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: "0 18px" }}>
+          <label style={{ display: "block", marginBottom: 14 }}>
+            <div style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, color: C.roxoEscuro, marginBottom: 5 }}>Dia fixo das chamadas</div>
+            <select value={ctx.diaChamadas} onChange={(e) => setCtx({ ...ctx, diaChamadas: Number(e.target.value) })} style={{ width: "100%", fontFamily: SANS, fontSize: 14, padding: "9px 11px", border: `1px solid ${C.linha}`, borderRadius: 2, background: C.branco, color: C.tinta }}>
+              {[1, 2, 3, 4, 5].map((d) => <option key={d} value={d}>{DIAS_SEMANA[d]}</option>)}
+            </select>
+          </label>
+          <label style={{ display: "block", marginBottom: 14 }}>
+            <div style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, color: C.roxoEscuro, marginBottom: 5 }}>Dia do e-mail mensal</div>
+            <input type="number" min={1} max={28} value={ctx.diaEmail} onChange={(e) => setCtx({ ...ctx, diaEmail: Number(e.target.value) })} style={{ width: "100%", fontFamily: SANS, fontSize: 14, padding: "9px 11px", border: `1px solid ${C.linha}`, borderRadius: 2, background: C.branco, color: C.tinta, boxSizing: "border-box" }} />
+          </label>
+          <Campo label="Canal de alcance (mercado frio)" valor={ctx.canalAlcance} onChange={(v) => setCtx({ ...ctx, canalAlcance: v })} placeholder="Instagram / Google Business" />
+        </div>
+      </div>
+    </Passo>
+  );
+}
+
+/* ============================================================
+   PASSO 2 · Carregar base segmentada
+   ============================================================ */
+
+function CarregarBase({ onDados, ficheiro }) {
+  const [erro, setErro] = React.useState("");
+  const [arrastar, setArrastar] = React.useState(false);
+  const [colar, setColar] = React.useState(false);
+  const [texto, setTexto] = React.useState("");
+  const inputRef = React.useRef(null);
+
+  async function ler(file) {
+    setErro("");
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true, codepage: 65001 });
+      // procura a folha "Base Segmentada" ou usa a primeira
+      const nomeFolha = wb.SheetNames.find((n) => /base segment/i.test(n)) || wb.SheetNames[0];
+      const linhas = XLSX.utils.sheet_to_json(wb.Sheets[nomeFolha], { header: 1, blankrows: false, defval: "" });
+      const iCab = linhas.findIndex((l) => l.some((c) => /nome/i.test(norm(c))) && l.some((c) => /audi/i.test(norm(c))));
+      const cab = linhas[iCab >= 0 ? iCab : 0].map((c) => norm(c));
+      const cNome = cab.findIndex((h) => /^nome$/i.test(h));
+      const cAud = cab.findIndex((h) => /audi[êe]ncia/i.test(h));
+      if (cNome < 0 || cAud < 0) { setErro("Não encontrei as colunas Nome e Audiência. Este ficheiro tem de vir do Segmentador."); return; }
+      const dados = linhas.slice((iCab >= 0 ? iCab : 0) + 1)
+        .map((l) => ({ nome: norm(l[cNome]), audiencia: parseInt(String(l[cAud]), 10) }))
+        .filter((c) => c.nome && c.audiencia >= 1 && c.audiencia <= 7);
+      if (!dados.length) { setErro("Não encontrei contactos com audiência 1-7. Confirma que a base está segmentada."); return; }
+      onDados(dados, file.name);
+    } catch {
+      setErro("Não consegui ler o ficheiro. Deve ser o Excel que saiu do Segmentador.");
+    }
+  }
+
+  function importarColado() {
+    const dados = texto.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+      const [nome, aud] = l.split(/[;,\t]/).map((s) => s?.trim());
+      return { nome: nome || l, audiencia: parseInt(aud, 10) };
+    }).filter((c) => c.nome && c.audiencia >= 1 && c.audiencia <= 7);
+    if (!dados.length) { setErro("Formato: um contacto por linha, «Nome; número da audiência»."); return; }
+    onDados(dados, "colado"); setColar(false); setTexto("");
+  }
+
+  return (
+    <Passo n="2" titulo="Carrega a base já segmentada" feito={!!ficheiro}
+      sub="O Excel que saiu do Segmentador. Leio a coluna Audiência e monto o calendário a partir dela."
+      ajuda={<>
+        <p style={aP}>Esta ferramenta parte de uma base <strong style={aForte}>já segmentada</strong>. Se ainda não segmentaste, usa primeiro o Segmentador.</p>
+        <p style={aP}>Carrega o Excel que ele te deu — leio a folha «Base Segmentada» e a coluna «Audiência».</p>
+        <p style={{ ...aP, marginBottom: 0 }}>Também podes colar uma lista à mão, no formato «Nome; número da audiência».</p>
+      </>}>
+      {!colar ? (
+        <>
+          <div onDragOver={(e) => { e.preventDefault(); setArrastar(true); }} onDragLeave={() => setArrastar(false)}
+            onDrop={(e) => { e.preventDefault(); setArrastar(false); const f = e.dataTransfer.files?.[0]; if (f) ler(f); }}
+            onClick={() => inputRef.current?.click()}
+            style={{ border: `2px dashed ${arrastar ? C.laranja : C.lilas}`, background: arrastar ? C.lilasClaro : C.cremeFundo, padding: "30px 20px", textAlign: "center", cursor: "pointer" }}>
+            <div style={{ fontFamily: SERIF, fontSize: 17, color: C.roxoEscuro }}>{ficheiro || "Arrasta o Excel segmentado"}</div>
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.cinza, marginTop: 5 }}>{ficheiro ? "Carregado. Clica para trocar." : "ou clica para escolher"}</div>
+            <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) ler(f); }} />
+          </div>
+          <div style={{ textAlign: "center", marginTop: 10 }}>
+            <button onClick={() => setColar(true)} style={{ fontFamily: SANS, fontSize: 12, color: C.roxo, background: "none", border: "none", cursor: "pointer", textDecoration: "underline" }}>ou colar uma lista à mão</button>
+          </div>
+        </>
+      ) : (
+        <div>
+          <textarea rows={6} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={"M.S.; 5\nJ.P.; 6\nAna C.; 3"} style={{ width: "100%", fontFamily: SANS, fontSize: 13, padding: 10, border: `1px solid ${C.linha}`, background: C.cremeFundo, borderRadius: 2, outline: "none", boxSizing: "border-box" }} />
+          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+            <Botao onClick={importarColado} disabled={!texto.trim()} pequeno>Importar</Botao>
+            <Botao onClick={() => setColar(false)} variante="fantasma" pequeno>Voltar ao ficheiro</Botao>
+          </div>
+        </div>
+      )}
+      {erro && <p style={{ fontFamily: SANS, fontSize: 12.5, color: C.laranja, marginTop: 12, marginBottom: 0 }}>{erro}</p>}
+    </Passo>
+  );
+}
+
+/* ============================================================
+   PASSO 3 · Escolher audiências + gerar
+   ============================================================ */
+
+function GerarPasso({ base, ctx, cal, setCal }) {
+  const [audsAtivas, setAudsAtivas] = React.useState([1, 2, 3, 4, 5, 6, 7]);
+  const [inicio, setInicio] = React.useState(() => iso(addDias(new Date(), 3)));
+  const toggle = (a) => setAudsAtivas((s) => (s.includes(a) ? s.filter((x) => x !== a) : [...s, a].sort()));
+  const filtrados = base.filter((c) => audsAtivas.includes(Number(c.audiencia)));
+
+  return (
+    <Passo n="3" titulo="Escolhe as audiências e gera" feito={!!cal}
+      sub="Podes gerar o plano para toda a base ou só para uma audiência — por exemplo, só o sprint dos adormecidos."
+      ajuda={<>
+        <p style={aP}>Cada audiência tem o seu ritmo, tirado da matriz: o sprint de 12 dias dos adormecidos, a ativação de 8 semanas dos novos, ⅓ das chamadas por mês nos fortes.</p>
+        <p style={aP}><strong style={aForte}>Desliga as que não queres agora.</strong> Se só queres atacar os adormecidos esta semana, deixa só a 3 ligada.</p>
+        <p style={{ ...aP, marginBottom: 0 }}>O <strong style={aForte}>arranque</strong> é o dia a partir do qual o plano conta. As chamadas caem sempre no dia que escolheste no passo 1.</p>
+      </>}>
+      <Etiqueta>Audiências a incluir</Etiqueta>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
+        {Object.keys(AUDIENCIAS).map((k) => {
+          const n = Number(k), ativa = audsAtivas.includes(n);
+          const qtd = base.filter((c) => Number(c.audiencia) === n).length;
+          return (
+            <button key={k} onClick={() => toggle(n)} disabled={!qtd}
+              style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, textAlign: "left", padding: "7px 11px", borderRadius: 2, cursor: qtd ? "pointer" : "not-allowed", background: ativa && qtd ? CORES_AUD[k] : "transparent", color: ativa && qtd ? C.branco : qtd ? CORES_AUD[k] : C.linha, border: `1px solid ${qtd ? CORES_AUD[k] : C.linha}`, opacity: qtd ? 1 : 0.5 }}>
+              {k} · {AUDIENCIAS[k].nome} <span style={{ opacity: 0.75 }}>({qtd})</span>
+              <div style={{ fontSize: 10, fontWeight: 400, opacity: 0.85 }}>{AUDIENCIAS[k].ritmo}</div>
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 14, flexWrap: "wrap", borderTop: `1px dashed ${C.linha}`, paddingTop: 14 }}>
+        <label>
+          <div style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, color: C.roxoEscuro, marginBottom: 5 }}>Arranque do plano</div>
+          <input type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} style={{ fontFamily: SANS, fontSize: 14, padding: "9px 11px", border: `1px solid ${C.linha}`, borderRadius: 2, background: C.branco, color: C.tinta }} />
+        </label>
+        <div style={{ flex: 1, fontFamily: SANS, fontSize: 12, color: C.cinza, minWidth: 200 }}>
+          <strong style={{ color: C.roxoEscuro }}>{filtrados.length}</strong> contactos · chamadas à <strong style={{ color: C.roxoEscuro }}>{DIAS_SEMANA[ctx.diaChamadas]}</strong> · e-mail no dia <strong style={{ color: C.roxoEscuro }}>{ctx.diaEmail}</strong>
+          <div style={{ marginTop: 2 }}>Mesmo input, mesmo calendário — sempre.</div>
+        </div>
+        <Botao onClick={() => setCal(gerarCalendario(base, ctx, inicio, audsAtivas))} disabled={!filtrados.length} variante="laranja">Gerar calendário de 90 dias</Botao>
+      </div>
+    </Passo>
+  );
+}
+
+/* ============================================================
+   PASSO 4 · Calendário + mensagens + export
+   ============================================================ */
+
+function Calendario({ cal, ctx, base }) {
+  const [msgAberta, setMsgAberta] = React.useState(null);
+  const [msgTexto, setMsgTexto] = React.useState("");
+  const [msgACorrer, setMsgACorrer] = React.useState(false);
+  const [icsUrl, setIcsUrl] = React.useState(null);
+  const [csvUrl, setCsvUrl] = React.useState(null);
+
+  const porMes = [1, 2, 3].map((m) => cal.eventos.filter((e) => e.mes === m));
+  const contactosMsg = base.filter((c) => [3, 5, 6].includes(Number(c.audiencia)));
+
+  function prepararICS() {
+    const dt = (d, h) => d.replace(/-/g, "") + `T${h}0000`;
+    const l = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Motor de Confianca//Gerador//PT", "CALSCALE:GREGORIAN"];
+    cal.eventos.forEach((e, i) => {
+      const hora = e.canal === "Telefone" || e.canal === "Presencial" ? "10" : "09";
+      const titulo = e.contacto.startsWith("—") ? e.acao : `${e.contacto} — ${e.acao}`;
+      l.push("BEGIN:VEVENT", `UID:t${i}-${Date.now()}@motordeconfianca`, `DTSTAMP:${dt(iso(new Date()), "08")}Z`,
+        `DTSTART:${dt(e.data, hora)}`, `DTEND:${dt(e.data, String(Number(hora) + 1).padStart(2, "0"))}`,
+        `SUMMARY:${titulo.replace(/[,;]/g, " ").slice(0, 120)}`,
+        `DESCRIPTION:${(e.audiencia ? `Audiência ${e.audiencia} · ${AUDIENCIAS[e.audiencia].nome}. ` : "")}Canal: ${e.canal}.`, "END:VEVENT");
+    });
+    l.push("END:VCALENDAR");
+    setIcsUrl(descarregar("plano-90-dias.ics", l.join("\r\n"), "text/calendar"));
+  }
+
+  function prepararExcel() {
+    const wb = XLSX.utils.book_new();
+    const dataHoje = new Date().toISOString().slice(0, 10);
+    const diaSem = (d) => ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][new Date(d + "T00:00:00").getDay()];
+
+    // --- Folha 1: Plano completo, agrupado por mês ---
+    const cab = ["Feito?", "Data", "Dia", "Mês do plano", "Contacto", "Audiência", "O que fazer", "Canal", "Notas"];
+    const linhas = [];
+    [1, 2, 3].forEach((m) => {
+      const doMes = cal.eventos.filter((e) => e.mes === m);
+      if (!doMes.length) return;
+      linhas.push([]);
+      linhas.push(["", cal.nomesMes[m].toUpperCase(), "", "", "", "", `${doMes.length} toques`, "", ""]);
+      doMes.forEach((e) => linhas.push([
+        "", e.data, diaSem(e.data), cal.nomesMes[e.mes], e.contacto,
+        e.audiencia ? `${e.audiencia} · ${AUDIENCIAS[e.audiencia].nome}` : "Toque de base",
+        e.acao, e.canal, "",
+      ]));
+    });
+    const ws = XLSX.utils.aoa_to_sheet([cab, ...linhas]);
+    ws["!cols"] = [{ wch: 8 }, { wch: 12 }, { wch: 6 }, { wch: 18 }, { wch: 24 }, { wch: 24 }, { wch: 52 }, { wch: 16 }, { wch: 30 }];
+    ws["!freeze"] = { xSplit: 0, ySplit: 1 };
+    ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: linhas.length, c: cab.length - 1 } }) };
+    XLSX.utils.book_append_sheet(wb, ws, "Plano 90 dias");
+
+    // --- Folha 2: Esta semana (próximos 7 dias) ---
+    const hoje = new Date(); const limite = new Date(); limite.setDate(limite.getDate() + 7);
+    const semana = cal.eventos.filter((e) => {
+      const d = new Date(e.data + "T00:00:00");
+      return d >= new Date(hoje.toISOString().slice(0, 10)) && d <= limite;
+    });
+    const wsSem = XLSX.utils.aoa_to_sheet([
+      ["PRÓXIMOS 7 DIAS — começa por aqui"], [],
+      ["Feito?", "Data", "Dia", "Contacto", "O que fazer", "Canal"],
+      ...semana.map((e) => ["", e.data, diaSem(e.data), e.contacto, e.acao, e.canal]),
+    ]);
+    wsSem["!cols"] = [{ wch: 8 }, { wch: 12 }, { wch: 6 }, { wch: 24 }, { wch: 52 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, wsSem, "Esta Semana");
+
+    // --- Folha 3: Resumo por audiência ---
+    const porAud = {};
+    cal.eventos.forEach((e) => { porAud[e.audiencia] = (porAud[e.audiencia] || 0) + 1; });
+    const wsRes = XLSX.utils.aoa_to_sheet([
+      ["O teu plano em números"], ["Gerado em", dataHoje], ["Total de toques", cal.eventos.length], [],
+      ["Audiência", "Toques", "Plano", "Ritmo"],
+      ...Object.keys(porAud).sort().map((k) => [
+        k === "0" ? "Toques de base (newsletter, revisões)" : `${k} · ${AUDIENCIAS[k].nome}`,
+        porAud[k], k === "0" ? "—" : AUDIENCIAS[k].plano, k === "0" ? "—" : AUDIENCIAS[k].ritmo,
+      ]),
+      [], ["Toques por mês"],
+      ...[1, 2, 3].map((m) => [cal.nomesMes[m], cal.eventos.filter((e) => e.mes === m).length]),
+      [], ["Como usar este ficheiro"],
+      ["1.", "Vê a folha «Esta Semana» todas as segundas."],
+      ["2.", "Escreve X na coluna «Feito?» à medida que executas."],
+      ["3.", "Na Revisão Semanal de sexta, vê o que ficou por fazer."],
+      ["4.", "O calendário (.ics) lembra-te; esta folha regista."],
+    ]);
+    wsRes["!cols"] = [{ wch: 38 }, { wch: 12 }, { wch: 20 }, { wch: 22 }];
+    XLSX.utils.book_append_sheet(wb, wsRes, "Resumo");
+
+    const b64 = XLSX.write(wb, { bookType: "xlsx", type: "base64" });
+    setCsvUrl("data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," + b64);
+  }
+
+  async function gerarMensagem(contacto, tipo) {
+    if (!sessionStorage.getItem("gerador-senha")) {
+      const s = window.prompt("Introduz o c\u00f3digo de acesso do laborat\u00f3rio para gerar mensagens.\n(O calend\u00e1rio, o Excel e o .ics funcionam sem c\u00f3digo.)");
+      if (!s) return;
+      sessionStorage.setItem("gerador-senha", s);
+    }
+    setMsgAberta({ contacto, tipo }); setMsgTexto(""); setMsgACorrer(true);
+    const instrucao = {
+      reativacao: "uma mensagem de reativação para um contacto adormecido. Precisa de um motivo genuíno para o contacto — não pode soar a 'estava a pensar em ti'.",
+      aniversario: "uma mensagem para o aniversário da casa (data da escritura). Curta, calorosa, sem pedido nenhum.",
+      recomendacao: "um pedido elegante de recomendação. Sem pressão, com saída fácil para a pessoa dizer que não.",
+    }[tipo];
+    const prompt = `${blocoContexto(ctx)}
+
+Escreve ${instrucao}
+CONTACTO: ${contacto.nome} · Audiência: ${AUDIENCIAS[contacto.audiencia].nome}
+Regras: PT-PT. Máximo 5 linhas. Tom exactamente como no contexto. Fecha com próxima ação clara. Devolve apenas a mensagem.`;
+    try {
+      setMsgTexto(await chamarIA(prompt));
+    } catch (e) {
+      if (String(e.message) === "SENHA_INCORRETA") {
+        sessionStorage.removeItem("gerador-senha");
+        setMsgTexto("Código de acesso incorreto. Fecha e tenta outra vez.");
+      } else { setMsgTexto(e.message || "Não deu. Tenta outra vez."); }
+    }
+    setMsgACorrer(false);
+  }
+
+  return (
+    <Passo n="4" titulo={`${cal.eventos.length} toques em 90 dias`} feito={false}
+      sub="O teu plano, mês a mês. Exporta para o Google Calendar e gera as mensagens de maior retorno."
+      ajuda={<>
+        <p style={aP}>Cada cartão é um toque, com data, contacto e canal. Os que têm fundo lilás são de <strong style={aForte}>base</strong> (newsletter, revisão) — acontecem uma vez, não por pessoa.</p>
+        <p style={aP}><strong style={aForte}>Dois ficheiros:</strong> o <strong style={aForte}>.ics</strong> leva o plano para a tua agenda com lembretes; o <strong style={aForte}>Excel</strong> é onde registas o que já fizeste (coluna «Feito?»).</p>
+        <p style={{ ...aP, marginBottom: 0 }}><strong style={aForte}>Regra de ouro:</strong> automatiza o lembrete, nunca a mensagem. O envio sai sempre da tua mão.</p>
+      </>}>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
+        {csvUrl ? <a href={csvUrl} download="plano-90-dias.xlsx" style={{ fontFamily: SANS, fontWeight: 600, fontSize: 12, padding: "6px 12px", borderRadius: 2, background: C.verde, color: C.branco, textDecoration: "none" }}>↓ Guardar Excel</a>
+          : <Botao onClick={prepararExcel} variante="fantasma" pequeno>Preparar Excel</Botao>}
+        {icsUrl ? <a href={icsUrl} download="plano-90-dias.ics" style={{ fontFamily: SANS, fontWeight: 600, fontSize: 12, padding: "6px 12px", borderRadius: 2, background: C.verde, color: C.branco, textDecoration: "none" }}>↓ Guardar .ics para o Google Calendar</a>
+          : <Botao onClick={prepararICS} variante="laranja" pequeno>Preparar .ics (Google Calendar)</Botao>}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 14 }}>
+        {[1, 2, 3].map((m) => (
+          <div key={m} style={{ border: `1px solid ${C.linha}`, background: C.cremeFundo }}>
+            <div style={{ background: C.roxo, color: C.branco, padding: "8px 12px", fontFamily: SANS, fontSize: 12, fontWeight: 700 }}>
+              {cal.nomesMes[m].toUpperCase()} <span style={{ opacity: 0.7, fontWeight: 400 }}>· {porMes[m - 1].length} toques</span>
+            </div>
+            <div style={{ maxHeight: 440, overflowY: "auto" }}>
+              {porMes[m - 1].map((e, i) => (
+                <div key={i} style={{ padding: "8px 12px", borderBottom: `1px solid ${C.creme}`, background: e.tipo === "base" ? C.lilasClaro : "transparent" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 3 }}>
+                    <span style={{ fontFamily: SANS, fontSize: 11, fontWeight: 700, color: C.roxoEscuro }}>{new Date(e.data + "T00:00:00").toLocaleDateString("pt-PT", { day: "2-digit", month: "short" })}</span>
+                    <Pastilha aud={e.audiencia} pequena />
+                  </div>
+                  <div style={{ fontFamily: SANS, fontSize: 12, color: C.tinta, fontWeight: 600 }}>{e.contacto}</div>
+                  <div style={{ fontFamily: SANS, fontSize: 11, color: C.cinza, lineHeight: 1.4 }}>{e.acao}</div>
+                  <div style={{ fontFamily: SANS, fontSize: 10, color: C.lilas, marginTop: 2 }}>{e.canal}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {contactosMsg.length > 0 && (
+        <div style={{ borderTop: `1px solid ${C.linha}`, marginTop: 20, paddingTop: 16 }}>
+          <Etiqueta>As 3 mensagens de maior retorno — no teu tom</Etiqueta>
+          <div style={{ maxHeight: 220, overflowY: "auto", border: `1px solid ${C.linha}` }}>
+            {contactosMsg.map((c, i) => (
+              <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "6px 10px", borderBottom: `1px solid ${C.creme}`, flexWrap: "wrap" }}>
+                <span style={{ fontFamily: SANS, fontSize: 12, color: C.tinta, fontWeight: 600 }}>{c.nome} <Pastilha aud={c.audiencia} pequena /></span>
+                <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <Botao onClick={() => gerarMensagem(c, "reativacao")} variante="fantasma" pequeno>Reativação</Botao>
+                  <Botao onClick={() => gerarMensagem(c, "aniversario")} variante="fantasma" pequeno>Aniversário</Botao>
+                  <Botao onClick={() => gerarMensagem(c, "recomendacao")} variante="fantasma" pequeno>Recomendação</Botao>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {msgAberta && (
+        <div onClick={() => setMsgAberta(null)} style={{ position: "fixed", inset: 0, background: "rgba(42,36,56,.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, zIndex: 50 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: C.branco, border: `1px solid ${C.roxo}`, maxWidth: 520, width: "100%", padding: 22 }}>
+            <Etiqueta>Mensagem para {msgAberta.contacto.nome}</Etiqueta>
+            {msgACorrer ? <p style={{ fontFamily: SANS, fontSize: 13, color: C.cinza }}>A escrever…</p> : (
+              <>
+                <textarea rows={7} value={msgTexto} onChange={(e) => setMsgTexto(e.target.value)} style={{ width: "100%", fontFamily: SANS, fontSize: 14, lineHeight: 1.6, color: C.tinta, background: C.cremeFundo, border: `1px solid ${C.linha}`, padding: 12, borderRadius: 2, outline: "none", resize: "vertical", boxSizing: "border-box" }} />
+                <p style={{ fontFamily: SANS, fontSize: 11, color: C.laranja, margin: "8px 0 14px" }}>Automatiza o lembrete, nunca a mensagem. Lê, corrige, envia tu.</p>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <Botao onClick={() => navigator.clipboard?.writeText(msgTexto)} pequeno>Copiar</Botao>
+                  <Botao onClick={() => gerarMensagem(msgAberta.contacto, msgAberta.tipo)} variante="fantasma" pequeno>Outra versão</Botao>
+                  <Botao onClick={() => setMsgAberta(null)} variante="fantasma" pequeno>Fechar</Botao>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </Passo>
+  );
+}
+
+/* ============================================================
+   APP
+   ============================================================ */
+
+function OGerador() {
+  const [ctx, setCtx] = React.useState({ quemSou: "", publico: "", objetivo: "", tom: "", evitar: "", canalAlcance: "", diaChamadas: 2, diaEmail: 15 });
+  const [base, setBase] = React.useState([]);
+  const [ficheiro, setFicheiro] = React.useState(null);
+  const [cal, setCal] = React.useState(null);
+  const carregado = React.useRef(false);
+
+  React.useEffect(() => {
+    (async () => {
+      try { const v = localStorage.getItem("gerador-ctx"); if (v) setCtx(JSON.parse(v)); } catch { /* */ }
+      carregado.current = true;
+    })();
+  }, []);
+  React.useEffect(() => {
+    if (!carregado.current) return;
+    const t = setTimeout(() => { localStorage.setItem("gerador-ctx", JSON.stringify(ctx)); }, 800);
+    return () => clearTimeout(t);
+  }, [ctx]);
+
+  return (
+    <div style={{ background: C.creme, minHeight: "100vh", paddingBottom: 60 }}>
+      <header style={{ background: C.roxoEscuro, padding: "28px 20px" }}>
+        <div style={{ maxWidth: 980, margin: "0 auto" }}>
+          <div style={{ fontFamily: SANS, fontSize: 11, letterSpacing: "0.18em", textTransform: "uppercase", color: C.lilas }}>Growth Partners · Laboratório de IA · 24 Julho</div>
+          <h1 style={{ fontFamily: SERIF, fontSize: 32, color: C.creme, margin: "6px 0 6px", fontWeight: 400 }}>O Gerador</h1>
+          <p style={{ fontFamily: SANS, fontSize: 14.5, color: C.lilas, margin: 0, maxWidth: 580, lineHeight: 1.55 }}>A tua base segmentada vira um calendário de 90 dias. O calendário vai para a tua agenda.</p>
+        </div>
+      </header>
+      <main style={{ maxWidth: 980, margin: "0 auto", padding: "24px 20px 0" }}>
+        <ContextoGerador ctx={ctx} setCtx={setCtx} />
+        <CarregarBase onDados={(d, nome) => { setBase(d); setFicheiro(nome); setCal(null); }} ficheiro={ficheiro} />
+        {base.length > 0 && <GerarPasso base={base} ctx={ctx} cal={cal} setCal={setCal} />}
+        {cal && <Calendario cal={cal} ctx={ctx} base={base} />}
+        <p style={{ fontFamily: SANS, fontSize: 11, color: C.cinza, textAlign: "center", marginTop: 30, lineHeight: 1.7 }}>
+          O calendário é montado por regras, no teu computador. Só as mensagens usam IA.<br />Motor de Confiança · Growth Partners
+        </p>
+      </main>
+    </div>
+  );
+}
+
+  </script>
+
+  <script>
+    (function () {
+      var raizEl = document.getElementById("root");
+      function falhar(msg) {
+        raizEl.innerHTML = '<div class="aviso">N\u00e3o foi poss\u00edvel carregar a ferramenta.<br><small>' + msg + '</small></div>';
+      }
+      try {
+        if (typeof Babel === "undefined") { falhar("O Babel n\u00e3o carregou. Verifica a liga\u00e7\u00e3o \u00e0 internet."); return; }
+        var fonte = document.getElementById("fonte").textContent;
+        var compilado = Babel.transform(fonte, { presets: [["react", { runtime: "classic" }]] }).code;
+        (0, eval)(compilado + "\n;ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(OGerador));");
+      } catch (e) {
+        falhar(String(e && e.message ? e.message : e));
+        if (window.console) console.error(e);
+      }
+    })();
+  </script>
+</body>
+</html>

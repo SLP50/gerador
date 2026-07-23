@@ -14,12 +14,10 @@
 </head>
 <body>
   <div id="root"><div class="aviso">A carregar…</div></div>
-
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-
   <script type="text/jsx-fonte" id="fonte">
 
 
@@ -550,13 +548,23 @@ Regras: PT-PT. Tom exatamente como descrito no contexto. Sem introduções nem e
       .replace(/\n/g, "\\n");
   }
 
+  /* Identificador estável: mesmo contacto + mesma ação + mesma data = mesmo evento.
+     É isto que impede o calendário de duplicar quando reimportas um plano atualizado. */
+  function uidEstavel(e) {
+    const base = `${e.data}|${e.contacto}|${tipoDeAcao(e.acao)}|${e.canal}`;
+    let h = 5381;
+    for (let i = 0; i < base.length; i++) h = ((h * 33) ^ base.charCodeAt(i)) >>> 0;
+    return "mc" + h.toString(36) + "-" + e.data.replace(/-/g, "");
+  }
+
   function prepararICS() {
     const dt = (d, h) => d.replace(/-/g, "") + `T${h}0000`;
     const l = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Motor de Confianca//Gerador//PT", "CALSCALE:GREGORIAN"];
     cal.eventos.forEach((e, i) => {
       const hora = e.canal === "Telefone" || e.canal === "Presencial" ? "10" : "09";
       const titulo = e.contacto.startsWith("—") ? e.acao : `${e.contacto} — ${e.acao}`;
-      l.push("BEGIN:VEVENT", `UID:t${i}-${Date.now()}@motordeconfianca`, `DTSTAMP:${dt(iso(new Date()), "08")}Z`,
+      l.push("BEGIN:VEVENT", `UID:${uidEstavel(e)}@motordeconfianca`, `DTSTAMP:${dt(iso(new Date()), "08")}Z`,
+        `SEQUENCE:${Math.floor(Date.now() / 1000)}`,
         `DTSTART:${dt(e.data, hora)}`, `DTEND:${dt(e.data, String(Number(hora) + 1).padStart(2, "0"))}`,
         `SUMMARY:${titulo.replace(/[,;]/g, " ").slice(0, 120)}`,
         `DESCRIPTION:${descricaoEvento(e)}`, "END:VEVENT");
@@ -701,6 +709,15 @@ Regras: PT-PT. Máximo 5 linhas. Tom exactamente como no contexto. Fecha com pr�
         )}
       </div>
 
+      <div style={{ background: C.cremeFundo, borderLeft: `3px solid ${C.roxo}`, padding: "10px 12px", marginBottom: 14 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.tinta, lineHeight: 1.6 }}>
+          <strong style={{ color: C.roxoEscuro }}>Já tinhas importado um plano antes?</strong>{" "}
+          Cada toque leva uma identificação própria, por isso os que se repetem são <strong>atualizados, não duplicados</strong>.
+          Mas se mudaste a data de arranque ou tiraste contactos, podem sobrar eventos antigos.
+          Nesse caso, o mais limpo é <strong>apagar o calendário «Plano de Toques» e importar de novo</strong> — por isso é que ele deve estar separado do teu calendário principal.
+        </div>
+      </div>
+
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
         {csvUrl ? <a href={csvUrl} download="plano-90-dias.xlsx" style={{ fontFamily: SANS, fontWeight: 600, fontSize: 12, padding: "6px 12px", borderRadius: 2, background: C.verde, color: C.branco, textDecoration: "none" }}>↓ Guardar Excel</a>
           : <Botao onClick={prepararExcel} variante="fantasma" pequeno>Preparar Excel</Botao>}
@@ -817,22 +834,16 @@ function OGerador() {
 }
 
   </script>
-
   <script>
     (function () {
       var raizEl = document.getElementById("root");
-      function falhar(msg) {
-        raizEl.innerHTML = '<div class="aviso">N\u00e3o foi poss\u00edvel carregar a ferramenta.<br><small>' + msg + '</small></div>';
-      }
+      function falhar(msg) { raizEl.innerHTML = '<div class="aviso">N\u00e3o foi poss\u00edvel carregar a ferramenta.<br><small>' + msg + '</small></div>'; }
       try {
         if (typeof Babel === "undefined") { falhar("O Babel n\u00e3o carregou."); return; }
         var fonte = document.getElementById("fonte").textContent;
         var compilado = Babel.transform(fonte, { presets: [["react", { runtime: "classic" }]] }).code;
         (0, eval)(compilado + "\n;ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(OGerador));");
-      } catch (e) {
-        falhar(String(e && e.message ? e.message : e));
-        if (window.console) console.error(e);
-      }
+      } catch (e) { falhar(String(e && e.message ? e.message : e)); if (window.console) console.error(e); }
     })();
   </script>
 </body>

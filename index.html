@@ -206,8 +206,8 @@ async function chamarIA(prompt) {
   const d = await r.json();
   if (!r.ok) {
     if (d.erro === "SENHA_INCORRETA") throw new Error("SENHA_INCORRETA");
-    if (d.erro === "LIMITE_ATINGIDO") throw new Error("Limite diário atingido. O calendário e o Excel continuam a funcionar — só as mensagens é que param.");
-    throw new Error(d.erro || "Erro ao gerar a mensagem.");
+    if (d.erro === "LIMITE_ATINGIDO") throw new Error("Limite diário atingido.");
+    throw new Error(d.erro || "Erro ao gerar.");
   }
   return d.texto || "";
 }
@@ -444,10 +444,111 @@ function Calendario({ cal, ctx, base }) {
   const [msgTexto, setMsgTexto] = React.useState("");
   const [msgACorrer, setMsgACorrer] = React.useState(false);
   const [icsUrl, setIcsUrl] = React.useState(null);
+  const [guioes, setGuioes] = React.useState(null);        // { "acao base": "texto" }
+  const [aGerarGuioes, setAGerarGuioes] = React.useState(false);
+  const [progGuioes, setProgGuioes] = React.useState({ feito: 0, total: 0 });
   const [csvUrl, setCsvUrl] = React.useState(null);
 
   const porMes = [1, 2, 3].map((m) => cal.eventos.filter((e) => e.mes === m));
   const contactosMsg = base.filter((c) => [3, 5, 6].includes(Number(c.audiencia)));
+
+  /* Normaliza a ação para agrupar: tira números de lote, semana e dia.
+     "Sprint dia 4 — mensagem pessoal (lote 2)" → "Sprint — mensagem pessoal" */
+  function tipoDeAcao(acao) {
+    return String(acao)
+      .replace(/\s*\(lote \d+\)/gi, "")
+      .replace(/Sprint dia \d+/gi, "Sprint")
+      .replace(/Ativação · semana \d+/gi, "Ativação")
+      .replace(/lote \d+ de \d+/gi, "")
+      .replace(/n\.º \d+/gi, "")
+      .replace(/\s{2,}/g, " ")
+      .replace(/[—·]\s*$/, "")
+      .trim();
+  }
+
+  async function gerarGuioes() {
+    if (!pedirSenhaSePreciso()) return;
+    setAGerarGuioes(true);
+    // agrupa por tipo de ação + canal (o canal muda o formato do conteúdo)
+    const tipos = {};
+    cal.eventos.forEach((e) => {
+      const chave = tipoDeAcao(e.acao) + " ||| " + e.canal;
+      if (!tipos[chave]) tipos[chave] = { acao: tipoDeAcao(e.acao), canal: e.canal, audiencia: e.audiencia, tipo: e.tipo };
+    });
+    const lista = Object.entries(tipos);
+    setProgGuioes({ feito: 0, total: lista.length });
+    const out = {};
+
+    for (let i = 0; i < lista.length; i++) {
+      const [chave, t] = lista[i];
+      const ePresencialOuTel = /telefone|presencial/i.test(t.canal);
+      const eBase = t.tipo === "base";
+
+      let instrucao;
+      if (eBase) {
+        instrucao = `Escreve uma CHECKLIST curta (3 a 4 pontos) do que fazer neste bloco de trabalho. Sem saudações, direto ao que interessa.`;
+      } else if (ePresencialOuTel) {
+        instrucao = `Escreve um GUIÃO curto para esta conversa, com exatamente estas quatro linhas e nada mais:
+Abre por: (o que dizer nos primeiros 10 segundos)
+Motivo: (o pretexto genuíno para o contacto — não pode soar a "estava a pensar em ti")
+Pergunta-chave: (uma pergunta que abra conversa)
+Fecha com: (a próxima ação concreta a combinar)`;
+      } else {
+        instrucao = `Escreve a MENSAGEM pronta a enviar por ${t.canal}. Máximo 4 linhas. Usa {NOME} onde entra o nome da pessoa. Fecha com uma próxima ação clara.`;
+      }
+
+      const prompt = `${blocoContexto(ctx)}
+
+Contexto do toque:
+- Ação: ${t.acao}
+- Canal: ${t.canal}
+${t.audiencia ? `- Audiência: ${AUDIENCIAS[t.audiencia].nome} (${AUDIENCIAS[t.audiencia].plano})` : "- Toque de base (não é dirigido a uma pessoa em particular)"}
+
+${instrucao}
+
+Regras: PT-PT. Tom exatamente como descrito no contexto. Sem introduções nem explicações — devolve apenas o conteúdo pedido.`;
+
+      try {
+        out[chave] = await chamarIA(prompt);
+      } catch (e) {
+        out[chave] = "(não foi possível gerar — " + (e.message || "erro") + ")";
+      }
+      setProgGuioes({ feito: i + 1, total: lista.length });
+      setGuioes({ ...out });
+    }
+    setAGerarGuioes(false);
+    setIcsUrl(null); // obriga a preparar o .ics de novo, já com os guiões
+  }
+
+  /* Monta a descrição do evento. No .ics, as quebras de linha são \\n literais. */
+  function descricaoEvento(e) {
+    const linhas = [];
+    if (e.audiencia) linhas.push(`Audiência ${e.audiencia} · ${AUDIENCIAS[e.audiencia].nome}`);
+    linhas.push(`Canal: ${e.canal}`);
+
+    if (guioes) {
+      const chave = tipoDeAcao(e.acao) + " ||| " + e.canal;
+      const g = guioes[chave];
+      if (g) {
+        const nome = e.contacto.startsWith("—") ? "" : e.contacto;
+        const texto = g.replace(/\{NOME\}/g, nome || "").trim();
+        linhas.push("");
+        linhas.push(/telefone|presencial/i.test(e.canal) ? "GUIÃO" : (e.tipo === "base" ? "CHECKLIST" : "MENSAGEM"));
+        linhas.push(texto);
+        linhas.push("");
+        linhas.push("Lê e adapta antes de enviar.");
+      }
+    }
+    linhas.push("");
+    linhas.push("— Motor de Confiança");
+
+    // escapar para o formato .ics
+    return linhas.join("\n")
+      .replace(/\\/g, "\\\\")
+      .replace(/;/g, "\\;")
+      .replace(/,/g, "\\,")
+      .replace(/\n/g, "\\n");
+  }
 
   function prepararICS() {
     const dt = (d, h) => d.replace(/-/g, "") + `T${h}0000`;
@@ -458,10 +559,18 @@ function Calendario({ cal, ctx, base }) {
       l.push("BEGIN:VEVENT", `UID:t${i}-${Date.now()}@motordeconfianca`, `DTSTAMP:${dt(iso(new Date()), "08")}Z`,
         `DTSTART:${dt(e.data, hora)}`, `DTEND:${dt(e.data, String(Number(hora) + 1).padStart(2, "0"))}`,
         `SUMMARY:${titulo.replace(/[,;]/g, " ").slice(0, 120)}`,
-        `DESCRIPTION:${(e.audiencia ? `Audiência ${e.audiencia} · ${AUDIENCIAS[e.audiencia].nome}. ` : "")}Canal: ${e.canal}.`, "END:VEVENT");
+        `DESCRIPTION:${descricaoEvento(e)}`, "END:VEVENT");
     });
     l.push("END:VCALENDAR");
     setIcsUrl(descarregar("plano-90-dias.ics", l.join("\r\n"), "text/calendar"));
+  }
+
+  function guiaoDe(e) {
+    if (!guioes) return "";
+    const g = guioes[tipoDeAcao(e.acao) + " ||| " + e.canal];
+    if (!g) return "";
+    const nome = e.contacto.startsWith("—") ? "" : e.contacto;
+    return g.replace(/\{NOME\}/g, nome || "").trim();
   }
 
   function prepararExcel() {
@@ -480,7 +589,7 @@ function Calendario({ cal, ctx, base }) {
       doMes.forEach((e) => linhas.push([
         "", e.data, diaSem(e.data), cal.nomesMes[e.mes], e.contacto,
         e.audiencia ? `${e.audiencia} · ${AUDIENCIAS[e.audiencia].nome}` : "Toque de base",
-        e.acao, e.canal, "",
+        e.acao, e.canal, guiaoDe(e),
       ]));
     });
     const ws = XLSX.utils.aoa_to_sheet([cab, ...linhas]);
@@ -528,12 +637,16 @@ function Calendario({ cal, ctx, base }) {
     setCsvUrl("data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," + b64);
   }
 
+  function pedirSenhaSePreciso() {
+    if (sessionStorage.getItem("gerador-senha")) return true;
+    const s = window.prompt("Introduz o c\u00f3digo de acesso do laborat\u00f3rio.\n(O calend\u00e1rio, o Excel e o .ics funcionam sem c\u00f3digo.)");
+    if (!s) return false;
+    sessionStorage.setItem("gerador-senha", s);
+    return true;
+  }
+
   async function gerarMensagem(contacto, tipo) {
-    if (!sessionStorage.getItem("gerador-senha")) {
-      const s = window.prompt("Introduz o c\u00f3digo de acesso do laborat\u00f3rio para gerar mensagens.\n(O calend\u00e1rio, o Excel e o .ics funcionam sem c\u00f3digo.)");
-      if (!s) return;
-      sessionStorage.setItem("gerador-senha", s);
-    }
+    if (!pedirSenhaSePreciso()) return;
     setMsgAberta({ contacto, tipo }); setMsgTexto(""); setMsgACorrer(true);
     const instrucao = {
       reativacao: "uma mensagem de reativação para um contacto adormecido. Precisa de um motivo genuíno para o contacto — não pode soar a 'estava a pensar em ti'.",
@@ -564,6 +677,30 @@ Regras: PT-PT. Máximo 5 linhas. Tom exactamente como no contexto. Fecha com pr�
         <p style={aP}><strong style={aForte}>Dois ficheiros:</strong> o <strong style={aForte}>.ics</strong> leva o plano para a tua agenda com lembretes; o <strong style={aForte}>Excel</strong> é onde registas o que já fizeste (coluna «Feito?»).</p>
         <p style={{ ...aP, marginBottom: 0 }}><strong style={aForte}>Regra de ouro:</strong> automatiza o lembrete, nunca a mensagem. O envio sai sempre da tua mão.</p>
       </>}>
+      {/* Conteúdo dos eventos */}
+      <div style={{ background: guioes ? "#EAF0EB" : C.cremeFundo, border: `1px solid ${guioes ? C.verde : C.linha}`, borderRadius: 3, padding: "12px 14px", marginBottom: 14 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ flex: 1, minWidth: 260 }}>
+            <div style={{ fontFamily: SANS, fontSize: 13.5, fontWeight: 700, color: guioes ? C.verde : C.roxoEscuro }}>
+              {guioes ? "✓ Conteúdo pronto — está dentro de cada evento" : "Escrever o conteúdo de cada toque"}
+            </div>
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.cinza, marginTop: 3, lineHeight: 1.5 }}>
+              {guioes
+                ? "Abre um evento no calendário e tens lá o guião ou a mensagem. Volta a preparar o .ics para os incluir."
+                : "Chamadas levam um guião (abre por, motivo, pergunta, fecho). Mensagens levam o texto pronto. Blocos de trabalho levam checklist."}
+            </div>
+          </div>
+          <Botao onClick={gerarGuioes} disabled={aGerarGuioes} variante={guioes ? "fantasma" : "primario"} pequeno>
+            {aGerarGuioes ? `A escrever… ${progGuioes.feito}/${progGuioes.total}` : guioes ? "Escrever de novo" : "Escrever o conteúdo"}
+          </Botao>
+        </div>
+        {aGerarGuioes && (
+          <div style={{ height: 3, background: C.lilasClaro, marginTop: 10 }}>
+            <div style={{ height: "100%", width: `${(progGuioes.feito / Math.max(1, progGuioes.total)) * 100}%`, background: C.laranja, transition: "width .3s" }} />
+          </div>
+        )}
+      </div>
+
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
         {csvUrl ? <a href={csvUrl} download="plano-90-dias.xlsx" style={{ fontFamily: SANS, fontWeight: 600, fontSize: 12, padding: "6px 12px", borderRadius: 2, background: C.verde, color: C.branco, textDecoration: "none" }}>↓ Guardar Excel</a>
           : <Botao onClick={prepararExcel} variante="fantasma" pequeno>Preparar Excel</Botao>}
@@ -688,7 +825,7 @@ function OGerador() {
         raizEl.innerHTML = '<div class="aviso">N\u00e3o foi poss\u00edvel carregar a ferramenta.<br><small>' + msg + '</small></div>';
       }
       try {
-        if (typeof Babel === "undefined") { falhar("O Babel n\u00e3o carregou. Verifica a liga\u00e7\u00e3o \u00e0 internet."); return; }
+        if (typeof Babel === "undefined") { falhar("O Babel n\u00e3o carregou."); return; }
         var fonte = document.getElementById("fonte").textContent;
         var compilado = Babel.transform(fonte, { presets: [["react", { runtime: "classic" }]] }).code;
         (0, eval)(compilado + "\n;ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(OGerador));");
